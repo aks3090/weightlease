@@ -1,0 +1,50 @@
+groups:
+  - name: weightlease
+    rules:
+      - record: weightlease:error_ratio:rate5m
+        expr: |
+          sum by (service) (rate(weightlease_decisions_total{outcome="error"}[5m]))
+            / sum by (service) (rate(weightlease_decisions_total[5m]))
+      - record: weightlease:error_ratio:rate1h
+        expr: |
+          sum by (service) (rate(weightlease_decisions_total{outcome="error"}[1h]))
+            / sum by (service) (rate(weightlease_decisions_total[1h]))
+
+      # 14.4x burn spends 2% of a 30 day, 99.99% budget in one hour.
+      - alert: KeyReleaseErrorBudgetBurn
+        expr: |
+          weightlease:error_ratio:rate5m > 14.4 * 0.0001
+            and weightlease:error_ratio:rate1h > 14.4 * 0.0001
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.service }} is failing key releases"
+          description: "Running workloads stop when their current lease ends. Compare the outage duration with the shortest policy TTL."
+
+      - alert: KeyReleaseSlow
+        expr: |
+          histogram_quantile(0.99, sum by (service, le) (rate(weightlease_release_seconds_bucket[5m]))) > 0.25
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.service }} p99 release latency is above 250 ms"
+
+      # Never expected in a healthy system, so a single event pages.
+      - alert: PlatformLogMisbehavior
+        expr: |
+          sum by (check) (increase(weightlease_decisions_total{service="custodian", outcome="denied", check=~"log_inclusion|log_consistency"}[10m])) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "The platform log failed {{ $labels.check }}"
+          description: "Treat as a possible insider or log compromise. Preserve both ledgers before restarting anything."
+
+      - alert: ForgedOrForeignHardware
+        expr: |
+          sum by (service, check) (increase(weightlease_decisions_total{outcome="denied", check=~"cert_binding|enrolled|cpu_gpu_pairing"}[10m])) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "Attestation from unexpected hardware ({{ $labels.check }})"
+          description: "Either inventory is stale or an attestation key has leaked. Rule out a recent hardware change first."

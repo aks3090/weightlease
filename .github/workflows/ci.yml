@@ -1,0 +1,59 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      vault:
+        image: hashicorp/vault:1.20
+        env:
+          VAULT_DEV_ROOT_TOKEN_ID: root
+          VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+        ports: ["8200:8200"]
+        options: --cap-add=IPC_LOCK
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format and vet
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - name: Wait for Vault
+        run: curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:8200/v1/sys/health
+      - name: Test with race detector and real Vault
+        env:
+          VAULT_ADDR: http://127.0.0.1:8200
+          VAULT_TOKEN: root
+        run: go test -race -v ./...
+      - name: Attack lab
+        run: go run ./cmd/weightlease attacks
+      - name: Genuine AMD report
+        run: go run ./cmd/weightlease verify-report
+      - name: Fuzz untrusted parsers
+        run: |
+          go test -run XXX -fuzz FuzzVerifyCPU -fuzztime 20s ./internal/attest
+          go test -run XXX -fuzz FuzzOpen -fuzztime 20s ./internal/container
+          go test -run XXX -fuzz FuzzReadIndex -fuzztime 20s ./internal/container
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Alert rules
+        run: docker run --rm -v "$PWD/deploy:/d:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /d/alerts.yaml
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
