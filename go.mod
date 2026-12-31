@@ -1,6 +1,6 @@
 module github.com/aks3090/weightlease
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/google/go-sev-guest v0.15.0
