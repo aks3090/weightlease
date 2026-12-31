@@ -4,10 +4,10 @@
 
 **Run your model on someone else's GPUs without giving them your weights.**
 
-WeightLease is rights management for AI model weights. Weights are encrypted
-once. The key is split between the platform and the customer, and both halves go
-only to a guest that proves, with hardware attestation, what it is and where it
-runs. Access is a short lease that either side can stop renewing.
+WeightLease controls who can decrypt AI model weights, and where. Weights are
+encrypted once. The key is split between the platform and the customer, and both
+halves go only to a guest that proves, with hardware attestation, what it is and
+where it runs. Access is a short lease that either side can stop renewing.
 
 It is a working reference implementation in Go, with an attack lab that shows
 what each defense is for by removing it.

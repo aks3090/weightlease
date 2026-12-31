@@ -6,10 +6,9 @@ A model owner wants to run valuable weights on infrastructure it does not own.
 Encryption at rest does not settle this, because something must hand over the
 key. The question is who decides, on what evidence, and who can check later.
 
-This is close to enterprise rights management: encrypt once, keep policy
-separate from content, issue short-lived licenses, and let the customer hold a
-key the provider never sees. WeightLease applies that model to machines, with
-hardware attestation in place of user sign-in.
+WeightLease encrypts the weights once, keeps policy separate from them, and
+grants access as short leases to machines that prove their identity with
+hardware attestation. The customer holds a key share the platform never sees.
 
 ## Goals
 
