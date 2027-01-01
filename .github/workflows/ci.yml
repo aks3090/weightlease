@@ -49,6 +49,28 @@ jobs:
       - name: Alert rules
         run: docker run --rm -v "$PWD/deploy:/d:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /d/alerts.yaml
 
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Create cluster
+        run: |
+          go install sigs.k8s.io/kind@v0.30.0
+          "$(go env GOPATH)/bin/kind" create cluster --wait 120s
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Deploy and check the full lifecycle
+        run: bash deploy/k8s/e2e.sh
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40
+          kubectl -n weightlease-platform logs broker-0 || true
+          kubectl -n weightlease-customer logs custodian-0 || true
+
   windows:
     runs-on: windows-latest
     steps:

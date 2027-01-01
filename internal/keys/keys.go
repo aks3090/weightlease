@@ -61,7 +61,7 @@ type Store interface {
 	Share(ctx context.Context, keyID string) ([]byte, error)
 }
 
-// MemStore keeps shares in process memory. It is for tests and the lab.
+// MemStore keeps shares in process memory.
 type MemStore struct {
 	mu     sync.RWMutex
 	shares map[string][]byte
@@ -80,6 +80,22 @@ func (m *MemStore) Create(keyID string) ([]byte, error) {
 	rand.Read(s)
 	m.shares[keyID] = s
 	return s, nil
+}
+
+// Import adds previously created shares.
+func (m *MemStore) Import(shares map[string][]byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.shares == nil {
+		m.shares = map[string][]byte{}
+	}
+	for id, s := range shares {
+		if len(s) != ShareSize {
+			return fmt.Errorf("share %q is %d bytes, want %d", id, len(s), ShareSize)
+		}
+		m.shares[id] = s
+	}
+	return nil
 }
 
 func (m *MemStore) Share(_ context.Context, keyID string) ([]byte, error) {

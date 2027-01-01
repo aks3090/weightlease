@@ -66,5 +66,11 @@ keys may linger in guest memory, which the hardware encrypts.
 
 **Log checkpoints are signed with Ed25519 only**, unlike policy statements.
 
+**Transport.** The services speak plain HTTP. Key shares are sealed to the
+attested guest and statements are signed, so an eavesdropper learns metadata,
+such as which machines run which models, but no keys. Put mutual TLS in front of
+both services in production. Anyone who can reach a service can ask it to verify
+evidence, and there is no rate limiting.
+
 **Side channels, prompt and output leakage, and model extraction through the
 inference API** are out of scope.

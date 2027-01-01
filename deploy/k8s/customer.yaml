@@ -1,0 +1,85 @@
+# Customer side. In production this runs in the customer's own cluster, under
+# the customer's administrators. A separate namespace only stands in for that.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weightlease-customer
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: custodian
+  namespace: weightlease-customer
+spec:
+  selector: {app: custodian}
+  ports: [{port: 80, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: custodian
+  namespace: weightlease-customer
+spec:
+  serviceName: custodian
+  replicas: 1
+  selector:
+    matchLabels: {app: custodian}
+  template:
+    metadata:
+      labels: {app: custodian}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: custodian
+          image: weightlease:dev
+          args: [serve, -config, /etc/weightlease/config.json, -ledger, /var/lib/weightlease/ledger.log]
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/weightlease, readOnly: true}
+            - {name: ledger, mountPath: /var/lib/weightlease}
+      volumes:
+        - name: config
+          secret: {secretName: custodian, defaultMode: 0440}
+  volumeClaimTemplates:
+    - metadata: {name: ledger}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: custodian
+  namespace: weightlease-customer
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: weightlease-guest}
+      ports: [{port: http}]

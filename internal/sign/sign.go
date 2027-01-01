@@ -47,6 +47,31 @@ func Generate() (*Key, error) {
 	return &Key{Ed: ed, PQ: pq}, nil
 }
 
+type privateKey struct {
+	Ed []byte `json:"ed25519_seed"`
+	PQ []byte `json:"mldsa65_seed"`
+}
+
+// Marshal encodes the private key. The result is secret.
+func (k *Key) Marshal() ([]byte, error) {
+	return json.Marshal(privateKey{Ed: k.Ed.Seed(), PQ: k.PQ.Bytes()})
+}
+
+func ParseKey(b []byte) (*Key, error) {
+	var p privateKey
+	if err := Decode(b, &p); err != nil {
+		return nil, err
+	}
+	if len(p.Ed) != ed25519.SeedSize {
+		return nil, fmt.Errorf("ed25519 seed is %d bytes", len(p.Ed))
+	}
+	pq, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), p.PQ)
+	if err != nil {
+		return nil, err
+	}
+	return &Key{Ed: ed25519.NewKeyFromSeed(p.Ed), PQ: pq}, nil
+}
+
 func (k *Key) Public() PublicKey {
 	return PublicKey{Ed: k.Ed.Public().(ed25519.PublicKey), PQ: k.PQ.PublicKey().Bytes()}
 }

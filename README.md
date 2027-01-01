@@ -26,6 +26,38 @@ go run ./cmd/weightlease attacks         # 21 attacks, each with its defense on,
 go run ./cmd/weightlease verify-report   # check a genuine AMD SEV-SNP report
 ```
 
+## Run it as services
+
+The demo runs everything in one process. To run the broker and custodian
+separately:
+
+```console
+go build -o weightlease ./cmd/weightlease
+./weightlease init -dir deployment
+./weightlease serve -config deployment/broker/config.json -listen 127.0.0.1:8081
+./weightlease serve -config deployment/custodian/config.json -listen 127.0.0.1:8082
+```
+
+Then, in another terminal:
+
+```console
+urls=http://127.0.0.1:8082,http://127.0.0.1:8081
+./weightlease publish -to $urls deployment/statements/*.json
+./weightlease guest -dir deployment/guest
+./weightlease revoke -to $urls -key deployment/owner/owner.key -kind model -value demo-model
+./weightlease guest -dir deployment/guest     # now denied
+```
+
+[deploy/k8s](deploy/k8s) runs the same thing on Kubernetes, with the platform
+and the customer in separate namespaces, persistent ledgers, network policies
+and the restricted pod security profile. [e2e.sh](deploy/k8s/e2e.sh) deploys to a
+[kind](https://kind.sigs.k8s.io/) cluster and checks that access is denied
+without policy, granted with it, and still denied after a revocation when both
+pods are replaced. CI runs it on every push.
+
+These services accept only simulated hardware, because GPU evidence is not
+implemented for real devices.
+
 ## What is different here
 
 **The customer does not have to trust the platform's verifier.** Broker and
@@ -129,5 +161,6 @@ to measure your machine.
 | `internal/container` | Encrypted random-access weight format |
 | `internal/ledger`, `internal/keys`, `internal/sign` | Merkle journal, split keys and Vault, hybrid signatures |
 | `internal/sim`, `internal/lab` | Simulated hardware, attacks |
+| `internal/server` | Standalone services, deployment setup and client commands |
 
 Apache-2.0.

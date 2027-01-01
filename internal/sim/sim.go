@@ -18,6 +18,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"sync"
 	"time"
@@ -132,6 +133,31 @@ func (f *Fleet) GPURoots() *x509.CertPool {
 	return p
 }
 
+// Roots are the trust anchors of a simulated fleet, in DER.
+type Roots struct {
+	ARK []byte `json:"simulated_ark"`
+	ASK []byte `json:"simulated_ask"`
+	GPU []byte `json:"simulated_gpu_root"`
+}
+
+func (f *Fleet) Roots() Roots {
+	return Roots{ARK: f.amd.ark.Raw, ASK: f.amd.ask.Raw, GPU: f.gpuCA.Raw}
+}
+
+// Load returns the roots in the form the verifier takes.
+func (r Roots) Load() (map[string][]*trust.AMDRootCerts, *x509.CertPool, error) {
+	var certs [3]*x509.Certificate
+	for i, der := range [][]byte{r.ARK, r.ASK, r.GPU} {
+		c, err := x509.ParseCertificate(der)
+		if err != nil {
+			return nil, nil, err
+		}
+		certs[i] = c
+	}
+	f := Fleet{amd: &amdCA{ark: certs[0], ask: certs[1]}, gpuCA: certs[2]}
+	return f.AMDRoots(), f.GPURoots(), nil
+}
+
 // Host is one machine. Its fields are what an attacker holding the chip's
 // signing key can claim, so the lab forges reports by editing a copy.
 type Host struct {
@@ -192,6 +218,60 @@ func (f *Fleet) NewHost(measurement [48]byte, tcb kds.TCBParts, gpus int) (*Host
 	for range gpus {
 		g, err := f.newGPU()
 		if err != nil {
+			return nil, err
+		}
+		h.GPUs = append(h.GPUs, g)
+	}
+	return h, nil
+}
+
+type savedDevice struct {
+	ID   string `json:"id,omitempty"`
+	Cert []byte `json:"cert"`
+	Key  []byte `json:"key"`
+}
+
+type savedHost struct {
+	Chip        savedDevice   `json:"chip"`
+	GPUs        []savedDevice `json:"gpus"`
+	ChipID      []byte        `json:"chip_id"`
+	Measurement []byte        `json:"measurement"`
+	TCB         kds.TCBParts  `json:"tcb"`
+}
+
+// Marshal saves a simulated machine, including its signing keys, so that a
+// guest in another process can attest as that machine.
+func (h *Host) Marshal() ([]byte, error) {
+	key, err := x509.MarshalECPrivateKey(h.key)
+	if err != nil {
+		return nil, err
+	}
+	s := savedHost{Chip: savedDevice{Cert: h.vcek, Key: key}, ChipID: h.ChipID[:], Measurement: h.Measurement[:], TCB: h.TCB}
+	for _, g := range h.GPUs {
+		if key, err = x509.MarshalECPrivateKey(g.key); err != nil {
+			return nil, err
+		}
+		s.GPUs = append(s.GPUs, savedDevice{ID: g.ID, Cert: g.cert, Key: key})
+	}
+	return json.Marshal(s)
+}
+
+func ParseHost(b []byte) (*Host, error) {
+	var s savedHost
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	h := &Host{TCB: s.TCB, LaunchTCB: s.TCB, vcek: s.Chip.Cert}
+	if copy(h.ChipID[:], s.ChipID) != len(h.ChipID) || copy(h.Measurement[:], s.Measurement) != len(h.Measurement) {
+		return nil, errors.New("truncated simulated host")
+	}
+	var err error
+	if h.key, err = x509.ParseECPrivateKey(s.Chip.Key); err != nil {
+		return nil, err
+	}
+	for _, d := range s.GPUs {
+		g := &GPU{ID: d.ID, Mode: "on", cert: d.Cert}
+		if g.key, err = x509.ParseECPrivateKey(d.Key); err != nil {
 			return nil, err
 		}
 		h.GPUs = append(h.GPUs, g)

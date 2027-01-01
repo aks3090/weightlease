@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"sync"
@@ -92,6 +93,23 @@ func (v *VaultStore) Create(ctx context.Context, keyID string) ([]byte, error) {
 	}
 	v.wrapped[keyID] = ct
 	return share, nil
+}
+
+// Import adds wrapped shares, as returned by Export.
+func (v *VaultStore) Import(wrapped map[string]string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.wrapped == nil {
+		v.wrapped = map[string]string{}
+	}
+	maps.Copy(v.wrapped, wrapped)
+}
+
+// Export returns the wrapped shares. They are useless without Vault.
+func (v *VaultStore) Export() map[string]string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return maps.Clone(v.wrapped)
 }
 
 func (v *VaultStore) Share(ctx context.Context, keyID string) ([]byte, error) {

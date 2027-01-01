@@ -169,6 +169,13 @@ func (l *Ledger) SyncAll() error {
 	return l.Sync(n - 1)
 }
 
+// Err reports the failure that made the ledger read-only, if any.
+func (l *Ledger) Err() error {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.failed
+}
+
 func (l *Ledger) Close() error {
 	if l.file == nil {
 		return nil

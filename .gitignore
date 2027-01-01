@@ -1,4 +1,5 @@
 /bin/
+/deployment/
 *.exe
 *.prof
 testdata/fuzz/

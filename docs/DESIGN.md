@@ -127,6 +127,18 @@ Rotating the key-encryption key rewrites only the header.
 The last row means an attacker with a quantum computer could forge attestation.
 Share secrecy in *recorded* releases does not depend on it.
 
+## Deployment
+
+Each service is a single replica with a persistent volume, because its ledger has
+one writer. Availability therefore depends on fast restarts, and leases are what
+make that acceptable: a running workload does not notice a restart shorter than
+the remainder of its lease. `/healthz` fails once the ledger has failed, so the
+orchestrator restarts the service and it replays from disk.
+
+`init` creates every party's keys in one place, which is convenient for a
+demonstration and wrong for production. Its output is split by party to show who
+should hold what.
+
 ## Service objectives
 
 These are targets for a deployment, not measured results.

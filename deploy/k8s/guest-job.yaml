@@ -1,0 +1,39 @@
+# A simulated confidential guest that decrypts the model once and exits.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: guest-
+  namespace: weightlease-guest
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: guest}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: guest
+          image: weightlease:dev
+          args:
+            - guest
+            - -dir=/guest
+            - -broker=http://broker.weightlease-platform
+            - -custodian=http://custodian.weightlease-customer
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: guest, mountPath: /guest, readOnly: true}
+      volumes:
+        - name: guest
+          secret: {secretName: guest, defaultMode: 0440}

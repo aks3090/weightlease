@@ -27,6 +27,14 @@ const usage = `usage: weightlease <command>
   attacks [-md]   run every attack with its defense on, then off
   verify-report   verify a genuine AMD SEV-SNP report against AMD's root
   bench           measure sealing, tensor reads and key release
+
+standalone services, on simulated hardware:
+
+  init            create keys, config and a sealed model for a new deployment
+  serve           run the broker or the custodian
+  publish         send signed policy or inventory to both services
+  revoke          sign and send a revocation
+  guest           attest, obtain a lease and decrypt the model
 `
 
 func main() {
@@ -37,6 +45,7 @@ func main() {
 	}
 	cmds := map[string]func([]string) error{
 		"demo": demo, "attacks": attacks, "verify-report": verifyReport, "bench": bench,
+		"init": initDeployment, "serve": serve, "publish": publish, "revoke": revoke, "guest": guest,
 	}
 	cmd, ok := cmds[os.Args[1]]
 	if !ok {
