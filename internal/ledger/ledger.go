@@ -25,9 +25,17 @@ type Head struct {
 	Hash tlog.Hash
 }
 
+// File is the storage a ledger needs. *os.File implements it.
+type File interface {
+	io.ReadWriteSeeker
+	Truncate(size int64) error
+	Sync() error
+	Close() error
+}
+
 type Ledger struct {
 	signer note.Signer
-	file   *os.File // nil for an in-memory ledger
+	file   File // nil for an in-memory ledger
 
 	mu      sync.RWMutex
 	records [][]byte
@@ -40,15 +48,19 @@ type Ledger struct {
 
 // Open loads or creates a ledger. An empty path keeps it in memory.
 func Open(path string, signer note.Signer) (*Ledger, error) {
-	l := &Ledger{signer: signer}
 	if path == "" {
-		return l, nil
+		return &Ledger{signer: signer}, nil
 	}
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	l.file = f
+	return OpenFile(f, signer)
+}
+
+// OpenFile loads a ledger from f, which it closes on error.
+func OpenFile(f File, signer note.Signer) (*Ledger, error) {
+	l := &Ledger{signer: signer, file: f}
 	if err := l.load(); err != nil {
 		f.Close()
 		return nil, err

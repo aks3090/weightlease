@@ -17,6 +17,7 @@ import (
 	"github.com/aks3090/weightlease/internal/attest"
 	"github.com/aks3090/weightlease/internal/check"
 	"github.com/aks3090/weightlease/internal/container"
+	"github.com/aks3090/weightlease/internal/explore"
 	"github.com/aks3090/weightlease/internal/lab"
 	"github.com/aks3090/weightlease/internal/policy"
 )
@@ -25,6 +26,7 @@ const usage = `usage: weightlease <command>
 
   demo            seal a model, release it to an attested guest, then revoke it
   attacks [-md]   run every attack with its defense on, then off
+  explore         inject crashes, delays, expiry and revocation at every step
   verify-report   verify a genuine AMD SEV-SNP report against AMD's root
   bench           measure sealing, tensor reads and key release
 
@@ -44,7 +46,7 @@ func main() {
 		os.Exit(2)
 	}
 	cmds := map[string]func([]string) error{
-		"demo": demo, "attacks": attacks, "verify-report": verifyReport, "bench": bench,
+		"demo": demo, "attacks": attacks, "verify-report": verifyReport, "bench": bench, "explore": exploreFaults,
 		"init": initDeployment, "serve": serve, "publish": publish, "revoke": revoke, "guest": guest,
 	}
 	cmd, ok := cmds[os.Args[1]]
@@ -181,6 +183,29 @@ func attacks(args []string) error {
 	}
 	if bad > 0 {
 		return fmt.Errorf("%d attacks did not behave as documented", bad)
+	}
+	return nil
+}
+
+func exploreFaults(args []string) error {
+	fs := flag.NewFlagSet("explore", flag.ExitOnError)
+	pairs := fs.Int("pairs", 0, "also try this many random pairs of events")
+	seed := fs.Uint64("seed", 1, "chooses the pairs")
+	fs.Parse(args)
+	start := time.Now()
+	rep, err := explore.Explore(explore.Options{Pairs: *pairs, Seed: *seed})
+	if err != nil {
+		return err
+	}
+	for w, n := range rep.Points {
+		fmt.Printf("%-12s %d injection points\n", w, n)
+	}
+	for _, v := range rep.Violations {
+		fmt.Println("VIOLATION", v)
+	}
+	fmt.Printf("%d runs in %s, %d violations\n", rep.Runs, time.Since(start).Round(100*time.Millisecond), len(rep.Violations))
+	if len(rep.Violations) > 0 {
+		return fmt.Errorf("guarantees were violated")
 	}
 	return nil
 }

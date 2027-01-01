@@ -184,6 +184,13 @@ bugs that the attack lab had missed. Each now has a regression test.
 The lab tests the checks that exist. The first bug was a check that did not, and
 the other four were in the time between a check and its effect.
 
+The [fault explorer](../internal/explore/explore.go) was written in response. It
+injects an event at every point where a service does I/O and checks guarantees
+over the whole history. Put back into the source, all four timing bugs are found.
+The current code shows no violation in any single-event run, nor in 120,000 runs
+with random pairs of events. That is evidence about these workloads and events,
+not a proof.
+
 ## Alternatives considered
 
 - **[Trustee](https://github.com/confidential-containers/trustee)** is the

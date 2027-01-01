@@ -37,6 +37,8 @@ jobs:
         run: go test -race -v ./...
       - name: Attack lab
         run: go run ./cmd/weightlease attacks
+      - name: Fault explorer, including random pairs of events
+        run: go run ./cmd/weightlease explore -pairs 20000 -seed ${{ github.run_number }}
       - name: Genuine AMD report
         run: go run ./cmd/weightlease verify-report
       - name: Fuzz untrusted parsers
@@ -48,6 +50,18 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Alert rules
         run: docker run --rm -v "$PWD/deploy:/d:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /d/alerts.yaml
+
+  mutants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check that the explorer finds reintroduced bugs
+        env:
+          WEIGHTLEASE_MUTANTS: "1"
+        run: go test -count=1 -v -timeout 45m -run TestMutants ./internal/explore
 
   kubernetes:
     runs-on: ubuntu-latest

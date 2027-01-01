@@ -23,6 +23,7 @@ git clone https://github.com/aks3090/weightlease
 cd weightlease
 go run ./cmd/weightlease demo            # seal, release, attack, revoke, expire
 go run ./cmd/weightlease attacks         # 21 attacks, each with its defense on, then off
+go run ./cmd/weightlease explore         # inject a fault at every step, about 1,100 runs
 go run ./cmd/weightlease verify-report   # check a genuine AMD SEV-SNP report
 ```
 
@@ -113,6 +114,37 @@ The last row is deliberate. No key broker can tell that attacker from the real
 machine. Short leases and fast revocation limit what follows, but the weights
 from that release are gone. See the [threat model](docs/THREAT_MODEL.md).
 
+## The fault explorer
+
+The attack lab shows that each check is necessary. It cannot see bugs in the
+time between a check and its effect, and review found four of those after the lab
+passed. So there is a second tool.
+
+`explore` runs a workload once to number every point where a service touches its
+disk, the network, a key store or guest storage. Then it repeats the workload for
+each point and each event, injecting a crash, a revocation, lease expiry or a
+failed fsync exactly there. Whatever happens, these must hold:
+
+- nothing is acknowledged or released before its record is durable
+- an acknowledged revocation is never forgotten and never followed by a release
+- no plaintext is returned after a lease ends
+- the customer never accepts a log that contradicts one it already answered for
+- nothing waits on something the host can stall
+
+To see whether it works, we put bugs back into the source and ran it again.
+
+| Harmful bugs put back | Attack lab | Other tests | Explorer |
+|---|---:|---:|---:|
+| 4 timing bugs found in review | 0 | 0 | **4** |
+| 1 missing check found in review | 0 | 0 | 0 |
+| 8 planted for this experiment | 0 | 2 | **8** |
+
+The comparison leaves out tests written in response to the review. We built the
+explorer knowing these bugs, so this shows that it covers their kind, not that it
+would find every bug. It cannot find a check nobody wrote.
+[mutants_test.go](internal/explore/mutants_test.go) has each bug and reproduces
+the table.
+
 ## What is real and what is simulated
 
 | Real | Simulated |
@@ -161,6 +193,7 @@ to measure your machine.
 | `internal/container` | Encrypted random-access weight format |
 | `internal/ledger`, `internal/keys`, `internal/sign` | Merkle journal, split keys and Vault, hybrid signatures |
 | `internal/sim`, `internal/lab` | Simulated hardware, attacks |
+| `internal/explore` | Fault injection at every step |
 | `internal/server` | Standalone services, deployment setup and client commands |
 
 Apache-2.0.
