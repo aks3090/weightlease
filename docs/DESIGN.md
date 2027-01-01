@@ -169,8 +169,8 @@ bugs that the attack lab had missed. Each now has a regression test.
 | A checkpoint from a refused release was not journaled | After a restart, a forked log was accepted | Every accepted checkpoint is journaled |
 | A lock was held during host-controlled I/O | A stalled read during revocation deadlocked the guest | No lock is held across I/O |
 
-The common lesson is that the lab tested each check, while these bugs were in
-the time between a check and its effect.
+The lab tests the checks that exist. The first bug was a check that did not, and
+the other four were in the time between a check and its effect.
 
 ## Alternatives considered
 
