@@ -107,8 +107,9 @@ func guest(args []string) error {
 	broker := fs.String("broker", "http://127.0.0.1:8081", "broker URL")
 	custodian := fs.String("custodian", "http://127.0.0.1:8082", "custodian URL")
 	hold := fs.Bool("hold", false, "keep renewing until the lease is lost")
+	wait := fs.Duration("wait", 30*time.Second, "how long to retry services that cannot be reached")
 	fs.Parse(args)
 	ctx, stop := serviceContext()
 	defer stop()
-	return server.Guest(ctx, server.GuestOptions{Dir: *dir, Broker: *broker, Custodian: *custodian, Hold: *hold})
+	return server.Guest(ctx, server.GuestOptions{Dir: *dir, Broker: *broker, Custodian: *custodian, Hold: *hold, Wait: *wait})
 }

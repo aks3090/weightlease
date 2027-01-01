@@ -8,9 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -122,6 +125,37 @@ func TestDeploymentWithVaultCustody(t *testing.T) {
 	}
 	if err := json.Unmarshal(b, &shares); err != nil || !strings.HasPrefix(shares[demoKey], "vault:") {
 		t.Fatalf("customer share is not stored Vault-wrapped: %v", err)
+	}
+}
+
+func TestGuestRetriesOutagesButNotDenials(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d")
+	if err := Init(ctx, InitOptions{Dir: dir, BrokerURL: "http://unused", TTL: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	b, c, stop := start(t, dir)
+	defer stop()
+	target, err := url.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	flaky := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	defer flaky.Close()
+	err = Guest(ctx, GuestOptions{Dir: filepath.Join(dir, "guest"), Broker: flaky.URL, Custodian: c, Wait: time.Minute})
+	if check.Of(err) != check.NoPolicy {
+		t.Fatalf("got %v, want the %s denial that follows the outage", err, check.NoPolicy)
+	}
+	// One failed challenge, then one challenge and one denied release.
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("broker saw %d requests, want 3", got)
 	}
 }
 

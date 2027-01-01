@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aks3090/weightlease/internal/api"
+	"github.com/aks3090/weightlease/internal/check"
 	"github.com/aks3090/weightlease/internal/keeper"
 	"github.com/aks3090/weightlease/internal/policy"
 	"github.com/aks3090/weightlease/internal/sign"
@@ -25,7 +26,29 @@ type GuestOptions struct {
 	Dir       string // the guest directory written by Init
 	Broker    string
 	Custodian string
-	Hold      bool // keep renewing the lease until it is lost
+	Hold      bool          // keep renewing the lease until it is lost
+	Wait      time.Duration // how long to retry services that cannot be reached
+}
+
+// acquire retries outages, which are normal while a deployment starts. A denial
+// is a decision, so it is returned at once.
+func acquire(ctx context.Context, k *keeper.Keeper, wait time.Duration) (*keeper.Grant, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		g, err := k.Acquire(ctx, demoModel)
+		if err == nil {
+			return g, nil
+		}
+		if check.Of(err) != "" || !time.Now().Before(deadline) {
+			return nil, err
+		}
+		slog.Warn("services unavailable, retrying", "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
 
 // Guest attests, obtains a lease, decrypts the model and checks it against the
@@ -50,7 +73,7 @@ func Guest(ctx context.Context, o GuestOptions) error {
 	}
 
 	k := &keeper.Keeper{Host: host, Broker: api.NewClient(o.Broker), Custodian: api.NewClient(o.Custodian), Now: time.Now}
-	g, err := k.Acquire(ctx, demoModel)
+	g, err := acquire(ctx, k, o.Wait)
 	if err != nil {
 		return err
 	}
